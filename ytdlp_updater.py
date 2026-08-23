@@ -200,7 +200,7 @@ def download_update(
 
 def _override_root() -> Path:
     import settings
-    return settings._appdata_base(settings.APP_NAME) / "yt_dlp_override"
+    return settings.app_data_dir() / "yt_dlp_override"
 
 
 def apply_update(wheel_path: Path, expected_version: str) -> None:

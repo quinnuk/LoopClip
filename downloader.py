@@ -18,13 +18,19 @@ FORMAT_SELECTORS = {
     # matches YouTube's HDR variants) if one exists at this resolution,
     # falling back through progressively looser matches so this quality
     # tier always resolves to *something* even on a source with no HDR
-    # version: same HDR check without the exact 2160p cap, then plain
-    # best-at-2160p, then unconditional best. Previously this key didn't
-    # exist in this dict at all, so "4K HDR Preferred" silently fell
-    # through to the plain "best" selector below and never actually
-    # preferred HDR.
+    # version. Within the HDR matches, non-AV1 (usually VP9) is tried
+    # first and AV1 last - YouTube's AV1 streams are well known to have
+    # much lower/throttled CDN throughput than VP9 or H.264, so this
+    # avoids picking the slow codec on sources that also offer HDR in
+    # VP9, while still falling back to AV1 HDR rather than dropping HDR
+    # entirely on sources where AV1 is the only HDR option. Order: HDR
+    # non-AV1 at <=2160p, HDR any codec at <=2160p, HDR non-AV1 at any
+    # resolution, HDR any codec at any resolution, plain best at
+    # <=2160p, then unconditional best.
     "4k_hdr": (
+        "bestvideo[height<=2160][dynamic_range=HDR][vcodec!*=av01]+bestaudio/"
         "bestvideo[height<=2160][dynamic_range=HDR]+bestaudio/"
+        "bestvideo[dynamic_range=HDR][vcodec!*=av01]+bestaudio/"
         "bestvideo[dynamic_range=HDR]+bestaudio/"
         "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best"
     ),
@@ -278,10 +284,14 @@ def download_video(
             percent = (downloaded / total * 100) if total else None
             speed = data.get("speed")
             eta = data.get("eta")
+            # yt-dlp has changed eta from int to float across versions - the
+            # :02d format below requires an actual int, so cast defensively
+            # rather than assuming yt-dlp's type here stays stable.
+            eta_seconds = int(eta) if eta is not None else None
             progress_callback({
                 "status": "downloading", "percent": percent,
                 "speed": f"{speed / 1024 / 1024:.1f} MB/s" if speed else "-",
-                "eta": f"{eta // 60:02d}:{eta % 60:02d}" if eta else "-",
+                "eta": f"{eta_seconds // 60:02d}:{eta_seconds % 60:02d}" if eta_seconds else "-",
             })
         elif data["status"] == "finished":
             progress_callback({"status": "finished", "percent": 100.0})

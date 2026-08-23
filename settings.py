@@ -9,7 +9,7 @@ import json
 import os
 from pathlib import Path
 
-APP_NAME = "VideoDownloader"
+APP_NAME = "LoopClip"
 
 DEFAULTS = {
     "output_folder": str(Path.home() / "Videos" / "Downloads"),

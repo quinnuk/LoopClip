@@ -24,9 +24,7 @@ _MAX_ENTRIES = 500
 
 
 def _library_path() -> Path:
-    base = settings_module._appdata_base(settings_module.APP_NAME)
-    base.mkdir(parents=True, exist_ok=True)
-    return base / "library.json"
+    return settings_module.app_data_dir() / "library.json"
 
 
 def load_entries() -> list:
