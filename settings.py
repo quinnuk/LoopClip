@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "LoopClip"
+_OLD_APP_NAME = "Aquarium"
 
 DEFAULTS = {
     "output_folder": str(Path.home() / "Videos" / "Downloads"),
@@ -28,6 +29,8 @@ DEFAULTS = {
     "play_sound_on_queue_complete": False,
     "delete_temp_on_error": True,
     "open_folder_when_finished": True,
+    "similarity": 85,  # Default loop detection similarity threshold
+    "auto_loop": True,  # Enable auto-loop detection by default
 }
 
 
@@ -52,6 +55,27 @@ def _settings_path() -> Path:
 def load_settings() -> dict:
     path = _settings_path()
     data = dict(DEFAULTS)
+    
+    # Try migration from old app name if new settings don't exist
+    if not path.exists():
+        old_dir = Path.home().parent / _OLD_APP_NAME if hasattr(Path.home().parent, 'parent') else None
+        if old_dir is None:
+            appdata = os.environ.get("APPDATA")
+            if appdata:
+                old_dir = Path(appdata) / _OLD_APP_NAME
+            else:
+                old_dir = Path.home() / f".{_OLD_APP_NAME.lower()}"
+        
+        old_path = old_dir / "settings.json"
+        if old_path.exists():
+            try:
+                with open(old_path, "r", encoding="utf-8") as f:
+                    old_settings = json.load(f)
+                data.update(old_settings)
+                return data
+            except (json.JSONDecodeError, OSError):
+                pass
+    
     if path.exists():
         try:
             with open(path, "r", encoding="utf-8") as f:
