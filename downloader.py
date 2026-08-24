@@ -67,6 +67,10 @@ TRACKING_PARAMS = {
 _LONG_PATH_MARKERS = ("winerror 3", "winerror 206", "too long", "filename too long")
 
 
+class CancelledError(Exception):
+    """Raised when a download is cancelled by the user."""
+
+
 class DownloadCancelled(Exception):
     """Raised when the user abandons a download: the partial file is removed."""
 
@@ -114,6 +118,7 @@ def is_valid_url(url: str) -> bool:
 
 
 def is_valid_youtube_url(url: str) -> bool:
+def is_valid_youtube_url(url: str) -> bool:
     """Return True only for URLs that identify an individual YouTube video.
 
     Accepts normal http(s) URLs as well as the common scheme-less form users
@@ -153,6 +158,8 @@ def is_valid_youtube_url(url: str) -> bool:
         if path.startswith(prefix):
             video_id = path[len(prefix):].split("/")[0]
             return bool(re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id))
+
+    return False
 
     return False
 
