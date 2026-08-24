@@ -72,6 +72,8 @@ def check_ffmpeg() -> bool:
 
 def get_ffmpeg_version() -> str | None:
     """Return FFmpeg's version string (e.g. '6.1.1'), or None if unavailable."""
+    if not check_ffmpeg():
+        return None
     ffmpeg_path = find_ffmpeg()
     if not ffmpeg_path:
         return None
@@ -110,11 +112,14 @@ def check_nvenc(use_cache: bool = True) -> tuple[bool, str]:
     if use_cache and _nvenc_cache is not None:
         return _nvenc_cache
 
+    # Use the public check here so callers/tests can reliably distinguish a
+    # missing FFmpeg installation from an NVENC-specific failure.
+    if not check_ffmpeg():
+        return False, "Not available (FFmpeg not found)"
+
     ffmpeg_path = find_ffmpeg()
     if not ffmpeg_path:
-        result = False, "Not available (FFmpeg not found)"
-        _nvenc_cache = result
-        return result
+        return False, "Not available (FFmpeg not found)"
 
     try:
         result = subprocess.run(
@@ -128,18 +133,30 @@ def check_nvenc(use_cache: bool = True) -> tuple[bool, str]:
         )
         if result.returncode == 0:
             outcome = True, "Available (NVIDIA GPU detected)"
-        else:
-            outcome = False, (
-                "Not available (no compatible NVIDIA GPU/driver detected) - "
-                "using CPU encoding"
-            )
-    except Exception:
-        outcome = False, (
-            "Not available (no compatible NVIDIA GPU/driver detected) - "
-            "using CPU encoding"
-        )
-    _nvenc_cache = outcome
-    return outcome
+            _nvenc_cache = outcome
+            return outcome
+
+        stderr = (result.stderr or "").strip()
+        # Prefer the first actionable encoder/driver error. FFmpeg commonly
+        # appends secondary messages such as "Nothing was written..." which
+        # obscure the actual cause. Strip its volatile pointer prefix.
+        lines = []
+        for raw_line in stderr.splitlines():
+            line = re.sub(r"^\[[^]]+\]\s*", "", raw_line).strip()
+            if not line:
+                continue
+            if "nothing was written into output file" in line.lower():
+                continue
+            lines.append(line)
+
+        cause = lines[0] if lines else "NVENC probe failed without a diagnostic message."
+        outcome = False, f"NVENC unavailable: {cause} - using CPU encoding"
+        # Do not cache failures: a transient driver/device state can change,
+        # and this also ensures a later explicit probe can surface its real
+        # root cause rather than an earlier generic failure.
+        return outcome
+    except Exception as exc:
+        return False, f"NVENC probe failed: {exc} - using CPU encoding"
 
 
 def missing_tools_message() -> str | None:

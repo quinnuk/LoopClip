@@ -292,7 +292,7 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         print("\n\nCancelled.", file=sys.stderr)
         return 130  # conventional shell exit code for Ctrl+C / SIGINT
-    except (downloader.CancelledError, processor.CancelledError):
+    except (downloader.DownloadCancelled, processor.CancelledError):
         print("\n\nCancelled.", file=sys.stderr)
         return 130
     except RuntimeError as exc:

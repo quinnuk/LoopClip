@@ -10,10 +10,14 @@ import os
 from pathlib import Path
 
 APP_NAME = "LoopClip"
+# Legacy application name used by pre-LoopClip releases.
+_OLD_APP_NAME = "AquariumDownloader"
 
 DEFAULTS = {
     "output_folder": str(Path.home() / "Videos" / "Downloads"),
     "quality": "best",  # "best" | "2160p" | "1440p" | "1080p" | "720p" | "480p" | "360p" | "audio_only"
+    "similarity": 98,
+    "auto_loop": True,
     "audio_bitrate": "192",  # "128" | "192" | "256" | "320"
     "format_container": "best",  # "best" | "mp4" | "mkv" | "webm"
     "subtitle_mode": "none",  # "none" | "english" | "all"
@@ -51,12 +55,27 @@ def _settings_path() -> Path:
 
 def load_settings() -> dict:
     path = _settings_path()
+
+    # If this is the first launch after the application rename, migrate the
+    # legacy settings file without ever overwriting a current LoopClip file.
+    if not path.exists():
+        old_path = Path(os.environ.get("APPDATA", Path.home())) / _OLD_APP_NAME / "settings.json"
+        if old_path.exists():
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(old_path.read_bytes())
+            except OSError:
+                # Migration is best-effort; defaults below still give the app
+                # a valid configuration if the old file cannot be read.
+                pass
+
     data = dict(DEFAULTS)
     if path.exists():
         try:
             with open(path, "r", encoding="utf-8") as f:
                 saved = json.load(f)
-            data.update(saved)
+            if isinstance(saved, dict):
+                data.update(saved)
         except (json.JSONDecodeError, OSError):
             pass
     return data

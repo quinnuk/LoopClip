@@ -114,14 +114,47 @@ def is_valid_url(url: str) -> bool:
 
 
 def is_valid_youtube_url(url: str) -> bool:
-    """main.py-facing check: a valid URL that also points at YouTube.
-    (is_valid_url() alone accepts any http(s) URL.)"""
-    if not is_valid_url(url):
+    """Return True only for URLs that identify an individual YouTube video.
+
+    Accepts normal http(s) URLs as well as the common scheme-less form users
+    paste (``youtube.com/watch?v=...``).  A bare YouTube homepage, channel,
+    playlist, or other non-video page is not considered a downloadable video.
+    """
+    if not isinstance(url, str) or not url.strip():
         return False
-    host = urlsplit(url.strip()).netloc.lower()
+
+    candidate = url.strip()
+    if not re.match(r"^https?://", candidate, re.IGNORECASE):
+        candidate = "https://" + candidate
+
+    parts = urlsplit(candidate)
+    if parts.scheme.lower() not in ("http", "https"):
+        return False
+
+    host = parts.hostname.lower() if parts.hostname else ""
     if host.startswith("www."):
         host = host[4:]
-    return host in ("youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com")
+
+    if host in ("youtu.be",):
+        video_id = parts.path.strip("/").split("/")[0] if parts.path else ""
+        return bool(re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id))
+
+    if host not in ("youtube.com", "m.youtube.com", "music.youtube.com"):
+        return False
+
+    path = parts.path.rstrip("/")
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+
+    if path == "/watch":
+        video_id = query.get("v", "")
+        return bool(re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id))
+
+    for prefix in ("/shorts/", "/live/"):
+        if path.startswith(prefix):
+            video_id = path[len(prefix):].split("/")[0]
+            return bool(re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id))
+
+    return False
 
 
 def get_installed_version() -> str:
