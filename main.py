@@ -1642,6 +1642,7 @@ class LoopClipApp(ctk.CTk):
             return
 
         self.queue_manager.start()
+        self._last_opened_folder = None
         self.start_queue_btn.configure(state="disabled")
         self.cancel_btn.configure(state="normal")
         self._set_status("Queue started...")
@@ -1892,7 +1893,10 @@ class LoopClipApp(ctk.CTk):
     def _refresh_status_and_progress(self, items):
         active = next(
             (i for i in items
-             if i.state in (QueueState.DOWNLOADING, QueueState.ANALYZING, QueueState.TRIMMING)),
+             if i.state in (
+                 QueueState.DOWNLOADING, QueueState.ANALYZING, QueueState.TRIMMING,
+                 QueueState.LOOPING,
+             )),
             None,
         )
         if active is not None:

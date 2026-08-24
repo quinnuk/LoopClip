@@ -74,6 +74,8 @@ from typing import Callable, List, Optional
 import cv2
 import numpy as np
 
+from downloader import DownloadCancelled
+
 try:
     from skimage.metrics import structural_similarity as _skimage_ssim
     HAS_SKIMAGE = True
@@ -159,6 +161,7 @@ def extract_frames(
     downsample: int = 1,
     max_dim: int = ANALYSIS_MAX_DIM,
     progress_callback: Optional[Callable[[int, int], None]] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
 ) -> List[_Frame]:
     """
     Extracts frames from [start, stop) of video_path, keeping every Nth
@@ -183,6 +186,8 @@ def extract_frames(
         idx = start_frame
         expected = max(1, (stop_frame - start_frame) // max(1, downsample))
         while stop_frame <= 0 or idx < stop_frame:
+            if cancel_check is not None and cancel_check():
+                raise DownloadCancelled()
             ok, frame = cap.read()
             if not ok:
                 break
@@ -320,6 +325,7 @@ def find_loop_candidates(
     progress_callback: Optional[Callable[[int, int], None]] = None,
     stats: Optional[dict] = None,
     gpu: bool = False,
+    cancel_check: Optional[Callable[[], bool]] = None,
 ) -> List[LoopCandidate]:
     """
     Finds the best-scoring non-overlapping (start, end) loop pairs within
@@ -408,6 +414,8 @@ def find_loop_candidates(
     # --- Stage 2: fine, frame-accurate refinement around each coarse hit ---
     raw: List[LoopCandidate] = []
     for count, (ci, cj) in enumerate(top_coarse):
+        if cancel_check is not None and cancel_check():
+            raise DownloadCancelled()
         if progress_callback is not None:
             progress_callback(50 + int(50 * count / max(1, len(top_coarse))), 100)
 
@@ -472,6 +480,7 @@ def find_best_loop(
     max_dim: int = ANALYSIS_MAX_DIM,
     progress_callback: Optional[Callable[[str, int, int], None]] = None,
     gpu: bool = False,
+    cancel_check: Optional[Callable[[], bool]] = None,
 ) -> LoopCandidate:
     """
     High-level entry point: extracts frames, finds candidates, returns the
@@ -487,6 +496,7 @@ def find_best_loop(
     frames = extract_frames(
         video_path, start=start, stop=stop, downsample=downsample, max_dim=max_dim,
         progress_callback=(lambda i, n: progress_callback("extract", i, n)) if progress_callback else None,
+        cancel_check=cancel_check,
     )
     stats: dict = {}
     candidates = find_loop_candidates(
@@ -495,6 +505,7 @@ def find_best_loop(
         progress_callback=(lambda i, n: progress_callback("compare", i, n)) if progress_callback else None,
         stats=stats,
         gpu=gpu,
+        cancel_check=cancel_check,
     )
     if not candidates:
         best_similarity = stats.get("best_similarity", 0.0)

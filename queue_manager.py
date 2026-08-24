@@ -256,6 +256,7 @@ class QueueManager:
             max_loop_seconds=item.max_loop_seconds,
             downsample=item.downsample,
             progress_callback=on_analyze_progress,
+            cancel_check=self._cancel_check,
         )
 
         item.state = QueueState.TRIMMING
