@@ -67,6 +67,10 @@ TRACKING_PARAMS = {
 _LONG_PATH_MARKERS = ("winerror 3", "winerror 206", "too long", "filename too long")
 
 
+class CancelledError(Exception):
+    """Raised when a download is cancelled by the user."""
+
+
 class DownloadCancelled(Exception):
     """Raised when the user abandons a download: the partial file is removed."""
 
@@ -116,12 +120,62 @@ def is_valid_url(url: str) -> bool:
 def is_valid_youtube_url(url: str) -> bool:
     """main.py-facing check: a valid URL that also points at YouTube.
     (is_valid_url() alone accepts any http(s) URL.)"""
-    if not is_valid_url(url):
+    if not url:
         return False
-    host = urlsplit(url.strip()).netloc.lower()
+    
+    # Allow some YouTube URLs without protocol (e.g., youtube.com/watch?v=...)
+    # but require protocol for base domain URLs like https://www.youtube.com/
+    url_stripped = url.strip()
+    has_protocol = bool(URL_RE.match(url_stripped))
+    
+    # Parse the URL
+    if has_protocol:
+        parsed = urlsplit(url_stripped)
+    else:
+        # For URLs without protocol, prepend https:// temporarily for parsing
+        parsed = urlsplit("https://" + url_stripped)
+    
+    host = parsed.netloc.lower()
     if host.startswith("www."):
         host = host[4:]
-    return host in ("youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com")
+    
+    # Must be a YouTube host
+    if host not in ("youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com"):
+        return False
+    
+    # If it's a bare domain with no path, it's invalid
+    path = parsed.path.lower()
+    if not path or path == "/":
+        # youtube.com/ with no video ID is invalid
+        return False
+    
+    # Reject channel URLs
+    if "/channel/" in path:
+        return False
+    
+    # Check if it has a video ID in the query or path
+    query = parsed.query.lower()
+    
+    # For youtu.be/VIDEO_ID or youtu.be/VIDEO_ID?... format
+    if host == "youtu.be":
+        # Path should be /VIDEO_ID
+        video_id = path.lstrip("/").split("?")[0]
+        return bool(video_id and len(video_id) == 11 and re.match(r"[a-zA-Z0-9_-]+", video_id))
+    
+    # For youtube.com/watch?v=VIDEO_ID, /shorts/VIDEO_ID, /live/VIDEO_ID
+    if host == "youtube.com" or host == "m.youtube.com" or host == "music.youtube.com":
+        # Check for video ID in query string
+        if "v=" in query:
+            return True
+        
+        # Check for shorts/VIDEO_ID or live/VIDEO_ID
+        if "/shorts/" in path or "/live/" in path:
+            parts = path.split("/")
+            if len(parts) >= 3:
+                video_id = parts[2]
+                return bool(video_id and len(video_id) == 11 and re.match(r"[a-zA-Z0-9_-]+", video_id))
+    
+    return False
 
 
 def get_installed_version() -> str:
