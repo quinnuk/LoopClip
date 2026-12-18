@@ -9,7 +9,7 @@ on:
     branches: [master]
   release:
     types: [published]
-  workflow_dispatch
+  workflow_dispatch:
 
 jobs:
   test:
@@ -76,7 +76,7 @@ jobs:
       - name: Verify build output
         shell: pwsh
         run: |
-          $exePath = "dist\\LoopClip.exe"
+          $exePath = "dist\LoopClip.exe"
           if (-not (Test-Path $exePath)) {
             Write-Error "Build did not produce $exePath"
             exit 1
