@@ -30,6 +30,7 @@ class QueueState:
     ANALYZING = "Analyzing"
     TRIMMING = "Trimming"
     LOOPING = "Looping"
+    SDR_CONVERTING = "Creating SDR"
     FINISHED = "Finished"
     ERROR = "Error"
     CANCELLED = "Cancelled"
@@ -60,6 +61,8 @@ class QueueItem:
     # machines without a working NVIDIA encoder skip straight to CPU instead
     # of wasting time on an NVENC attempt that's known to fail every time.
     use_nvenc: bool = True
+    # Create a BT.709 SDR companion when the finished source is HDR.
+    create_sdr_version: bool = False
 
     # -- runtime/display fields, updated by queue_manager as the item runs --
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
@@ -70,5 +73,6 @@ class QueueItem:
     speed: str = "-"
     eta: str = "-"
     output_name: Optional[str] = None
+    sdr_output_name: Optional[str] = None
     error_message: Optional[str] = None
     warning_message: Optional[str] = None

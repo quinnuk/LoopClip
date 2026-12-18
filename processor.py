@@ -248,6 +248,81 @@ def _hdr_encoder_args(profile: Optional[dict], encoder: str) -> tuple[str, list]
     return f"format={pixel_format}", colour_args
 
 
+
+def create_sdr_version(
+    input_path: str,
+    output_path: str,
+    video_bitrate: str,
+    audio_bitrate: str = "original",
+    no_audio: bool = False,
+    process_holder: Optional[dict] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> bool:
+    """Create an optional 8-bit BT.709 SDR companion from a finished HDR clip.
+
+    The source is checked first. Non-HDR inputs are left alone and return
+    False, so selecting this option never creates a pointless duplicate of
+    an already-SDR video. HDR inputs are converted with a linear-light
+    zscale -> Hable tone-map -> BT.709 pipeline, then encoded as broadly
+    compatible H.264/yuv420p. The caller supplies the already-trimmed/looped
+    HDR output, ensuring both versions have identical timing and loop points.
+
+    Returns True when an SDR companion was created, False for non-HDR input.
+    Raises RuntimeError if FFmpeg cannot complete or validate the conversion.
+    """
+    hdr_profile = _get_hdr_profile(input_path)
+    if not hdr_profile:
+        return False
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    vbitrate = f"{video_bitrate}M"
+    tone_map_filter = (
+        "zscale=transfer=linear:npl=100,"
+        "format=gbrpf32le,"
+        "tonemap=tonemap=hable,"
+        "zscale=primaries=bt709:transfer=bt709:matrix=bt709:range=limited,"
+        f"{_scale_filter()},"
+        "format=yuv420p"
+    )
+    audio_args = _audio_args(audio_bitrate, no_audio)
+    cmd = [
+        "ffmpeg", "-y", "-i", input_path,
+        "-map", "0:v:0", "-map", "0:a?",
+        "-vf", tone_map_filter,
+        "-c:v", "libx264", "-preset", "medium", "-profile:v", "high",
+        "-pix_fmt", "yuv420p",
+        "-b:v", vbitrate, "-maxrate", vbitrate,
+        "-bufsize", f"{int(video_bitrate) * 2}M",
+        "-color_range", "tv",
+        "-color_primaries", "bt709",
+        "-color_trc", "bt709",
+        "-colorspace", "bt709",
+        *audio_args,
+        "-movflags", "+faststart",
+        output_path,
+    ]
+    returncode, stderr = _run_ffmpeg(cmd, process_holder, cancel_check)
+    if returncode != 0 or not Path(output_path).exists():
+        tail_err = "\n".join((stderr or "").strip().splitlines()[-8:])
+        _remove_partial_output(output_path)
+        raise RuntimeError(
+            "FFmpeg could not create the SDR companion from the HDR output. "
+            "Check that this FFmpeg build includes the zscale and tonemap filters "
+            "and the libx264 encoder.\n\n"
+            f"{tail_err}"
+        )
+
+    try:
+        verify_output(
+            output_path,
+            expect_audio=(not no_audio and has_audio_stream(input_path)),
+        )
+    except Exception:
+        _remove_partial_output(output_path)
+        raise
+    return True
+
+
 def process_video(
     input_path: str,
     output_path: str,

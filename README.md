@@ -47,6 +47,7 @@ LoopClip can also process local video files without downloading anything.
 - **Best Available** — lets yt-dlp choose the highest-quality video/audio streams available.
 - **4K HDR Preferred** — favors an HDR-capable 4K stream when one is available.
 - **1080p Compatible** — caps the selected download at 1080p for smaller files and broader compatibility.
+- Optional **Also create an SDR version** output for HDR sources: keeps the HDR result and creates a second 8-bit H.264/BT.709 copy using FFmpeg HDR-to-SDR tone mapping. It is off by default and does not create a duplicate when the source is already SDR.
 - Stream-copy trimming is attempted first, avoiding a re-encode when the source allows a clean cut.
 - When re-encoding is necessary, LoopClip uses H.265/HEVC at a selectable bitrate:
   - 8 Mbps
