@@ -79,6 +79,7 @@ class QueueManager:
                     item.state = QueueState.QUEUED
                     item.error_message = None
                     item.warning_message = None
+                    item.sdr_output_name = None
                     item.percent = 0.0
                     item.operation = ""
                     self._notify()

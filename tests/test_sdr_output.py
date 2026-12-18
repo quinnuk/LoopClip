@@ -153,3 +153,29 @@ def test_queue_creates_sdr_companion_from_finished_output(monkeypatch, tmp_path)
     assert item.sdr_output_name == "Aquascape - 10s loop (SDR).mp4"
     assert captured["input_path"] == str(finished_hdr)
     assert Path(captured["output_path"]).exists()
+
+
+
+def test_sdr_companion_removes_partial_output_when_cancelled(monkeypatch, tmp_path):
+    source = tmp_path / "hdr.mp4"
+    source.write_bytes(b"source")
+    output = tmp_path / "cancelled (SDR).mp4"
+    monkeypatch.setattr(
+        processor,
+        "_get_hdr_profile",
+        lambda _path: {"transfer": "smpte2084", "primaries": "bt2020", "space": "bt2020nc"},
+    )
+
+    def cancelled_run(cmd, process_holder, cancel_check):
+        Path(cmd[-1]).write_bytes(b"partial")
+        raise processor.CancelledError("cancelled")
+
+    monkeypatch.setattr(processor, "_run_ffmpeg", cancelled_run)
+
+    try:
+        processor.create_sdr_version(str(source), str(output), video_bitrate="15")
+    except processor.CancelledError:
+        pass
+    else:
+        raise AssertionError("Expected cancellation to propagate")
+    assert not output.exists()

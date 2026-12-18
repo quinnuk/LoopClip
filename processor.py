@@ -304,7 +304,11 @@ def create_sdr_version(
         "-movflags", "+faststart",
         output_path,
     ]
-    returncode, stderr = _run_ffmpeg(cmd, process_holder, cancel_check)
+    try:
+        returncode, stderr = _run_ffmpeg(cmd, process_holder, cancel_check)
+    except CancelledError:
+        _remove_partial_output(output_path)
+        raise
     if returncode != 0 or not Path(output_path).exists():
         tail_err = "\n".join((stderr or "").strip().splitlines()[-8:])
         _remove_partial_output(output_path)
