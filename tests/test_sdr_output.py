@@ -56,6 +56,8 @@ def test_sdr_companion_uses_tone_mapping_and_bt709(monkeypatch, tmp_path):
     command = captured["cmd"]
     filter_graph = command[command.index("-vf") + 1]
     assert created is True
+    assert "setparams=colorspace=bt2020nc" in filter_graph
+    assert "color_trc=smpte2084" in filter_graph
     assert "zscale=transfer=linear:npl=100" in filter_graph
     assert "tonemap=tonemap=hable" in filter_graph
     assert "format=yuv420p" in filter_graph
@@ -95,3 +97,59 @@ def test_sdr_companion_removes_partial_output_on_ffmpeg_failure(monkeypatch, tmp
     else:
         raise AssertionError("Expected SDR conversion to fail")
     assert not output.exists()
+
+
+
+def test_queue_creates_sdr_companion_from_finished_output(monkeypatch, tmp_path):
+    from models import QueueItem, QueueState
+    from queue_manager import QueueManager
+
+    source = tmp_path / "downloaded_hdr.mp4"
+    source.write_bytes(b"download")
+    finished_hdr = tmp_path / "Aquascape - 10s loop.mp4"
+    finished_hdr.write_bytes(b"finished HDR")
+
+    manager = QueueManager(on_update=lambda: None, temp_root=tmp_path / "temp")
+    item = QueueItem(
+        url="https://example.invalid/video",
+        quality="4k_hdr",
+        no_audio=False,
+        audio_bitrate="original",
+        video_bitrate="15",
+        auto_loop=False,
+        loop_method="combined",
+        similarity=98.0,
+        search_start="00:00:00",
+        search_stop="",
+        downsample=1,
+        min_loop_seconds=None,
+        max_loop_seconds=None,
+        output_folder=str(tmp_path),
+        delete_original=False,
+        seamless_loop=False,
+        crossfade_seconds=2.0,
+        create_sdr_version=True,
+    )
+    monkeypatch.setattr(manager, "_run_download", lambda _item: str(source))
+    monkeypatch.setattr(processor, "get_duration_seconds", lambda _path: 10.0)
+    monkeypatch.setattr(
+        manager, "_run_loop_or_finalize",
+        lambda _item, _source, _duration: str(finished_hdr),
+    )
+    captured = {}
+
+    def fake_sdr(input_path, output_path, **_kwargs):
+        captured["input_path"] = input_path
+        captured["output_path"] = output_path
+        Path(output_path).write_bytes(b"finished SDR")
+        return True
+
+    monkeypatch.setattr(processor, "create_sdr_version", fake_sdr)
+
+    manager._process_item(item)
+
+    assert item.state == QueueState.FINISHED
+    assert item.output_name == finished_hdr.name
+    assert item.sdr_output_name == "Aquascape - 10s loop (SDR).mp4"
+    assert captured["input_path"] == str(finished_hdr)
+    assert Path(captured["output_path"]).exists()

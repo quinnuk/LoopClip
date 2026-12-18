@@ -277,6 +277,9 @@ def create_sdr_version(
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     vbitrate = f"{video_bitrate}M"
     tone_map_filter = (
+        f"setparams=colorspace={hdr_profile.get('space') or 'bt2020nc'}:"
+        f"color_primaries={hdr_profile.get('primaries') or 'bt2020'}:"
+        f"color_trc={hdr_profile['transfer']},"
         "zscale=transfer=linear:npl=100,"
         "format=gbrpf32le,"
         "tonemap=tonemap=hable,"
