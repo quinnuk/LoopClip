@@ -7,6 +7,7 @@ loss, no re-encoding) and only falls back to re-encoding the video when a
 stream copy can't cut cleanly at the requested trim point.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -192,6 +193,61 @@ def _audio_args(audio_bitrate: str, no_audio: bool) -> list:
     return ["-c:a", "aac", "-b:a", f"{audio_bitrate}k"]
 
 
+def _get_hdr_profile(path: str) -> Optional[dict]:
+    """Return PQ/HLG stream colour signalling, or None for non-HDR/unknown."""
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries",
+                "stream=color_primaries,color_transfer,color_space,pix_fmt",
+                "-of", "json", path,
+            ],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            creationflags=_NO_WINDOW,
+        )
+        if result.returncode != 0:
+            return None
+        streams = json.loads(result.stdout).get("streams", [])
+        if not streams:
+            return None
+        stream = streams[0]
+        transfer = stream.get("color_transfer")
+        if transfer not in ("smpte2084", "arib-std-b67"):
+            return None
+        return {
+            "transfer": transfer,
+            "primaries": stream.get("color_primaries"),
+            "space": stream.get("color_space"),
+            "pix_fmt": stream.get("pix_fmt"),
+        }
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _hdr_encoder_args(profile: Optional[dict], encoder: str) -> tuple[str, list]:
+    """Use 10-bit output and retain PQ/HLG colour tags on HDR re-encodes.
+
+    Mastering-display and MaxCLL side data are not reconstructed here:
+    filters may discard those values, and inventing them would be unsafe.
+    """
+    if not profile:
+        pixel_format = "nv12" if encoder == "nvenc" else ""
+        return (f"format={pixel_format}" if pixel_format else "", [])
+
+    pixel_format = "p010le" if encoder == "nvenc" else "yuv420p10le"
+    colour_args = [
+        "-color_primaries", profile.get("primaries") or "bt2020",
+        "-color_trc", profile["transfer"],
+        "-colorspace", profile.get("space") or "bt2020nc",
+    ]
+    if encoder == "nvenc":
+        colour_args += ["-profile:v", "main10"]
+    else:
+        colour_args += ["-pix_fmt", "yuv420p10le", "-profile:v", "main10"]
+    return f"format={pixel_format}", colour_args
+
+
 def process_video(
     input_path: str,
     output_path: str,
@@ -221,6 +277,7 @@ def process_video(
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
     audio_args = _audio_args(audio_bitrate, no_audio)
+    hdr_profile = _get_hdr_profile(input_path)
     vbitrate = f"{video_bitrate}M"
 
     seek_args = ["-ss", start_hms] if trim_enabled else []
@@ -257,8 +314,9 @@ def process_video(
             *seek_args,
             "-i", input_path,
             *duration_args,
-            "-vf", f"{_scale_filter()},format=nv12",
+            "-vf", f"{_scale_filter()},{_hdr_encoder_args(hdr_profile, 'nvenc')[0] or 'format=nv12'}",
             "-c:v", "hevc_nvenc",
+            *_hdr_encoder_args(hdr_profile, "nvenc")[1],
             "-preset", "p4",  # NVENC speed/quality preset (p1 fastest - p7 slowest)
             "-rc", "vbr",
             "-b:v", vbitrate,
@@ -284,11 +342,12 @@ def process_video(
         *seek_args,
         "-i", input_path,
         *duration_args,
-        "-vf", _scale_filter(),
+        "-vf", f"{_scale_filter()},{_hdr_encoder_args(hdr_profile, 'cpu')[0]}" if hdr_profile else _scale_filter(),
         "-c:v", "libx265",
         "-preset", "veryfast",
         "-threads", "4",
         "-x265-params", "pools=4:frame-threads=2",
+        *_hdr_encoder_args(hdr_profile, "cpu")[1],
         "-b:v", vbitrate,
         "-maxrate", vbitrate,
         "-bufsize", f"{int(video_bitrate) * 2}M",
@@ -468,6 +527,19 @@ def apply_seamless_loop(
     that failure mode entirely.
     """
     duration = get_duration_seconds(input_path)
+    hdr_profile = _get_hdr_profile(input_path)
+    if hdr_profile:
+        _warn(
+            on_warning,
+            "Seamless crossfade is disabled for HDR footage because the current "
+            "blend pipeline cannot guarantee HDR colour preservation. The "
+            "original HDR video will be saved without a crossfade.",
+        )
+        _plain_copy_fallback(
+            input_path, output_path, video_bitrate, no_audio, process_holder, cancel_check,
+            use_nvenc=use_nvenc,
+        )
+        return
     x = crossfade_seconds
     if x * 2 >= duration:
         _warn(
@@ -602,6 +674,7 @@ def _plain_copy_fallback(
     spec only if a straight copy isn't possible for this source.
     """
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    hdr_profile = _get_hdr_profile(input_path)
     # "-an" (not just omitting -c:a) is required to actually drop audio -
     # see _audio_args' docstring note for why.
     audio_args = ["-an"] if no_audio else ["-c:a", "copy"]
@@ -622,8 +695,9 @@ def _plain_copy_fallback(
     if use_nvenc:
         nvenc_cmd = [
             "ffmpeg", "-y", "-i", input_path,
-            "-vf", f"{_scale_filter()},format=nv12",
-            "-c:v", "hevc_nvenc", "-preset", "p4", "-rc", "vbr",
+            "-vf", f"{_scale_filter()},{_hdr_encoder_args(hdr_profile, 'nvenc')[0] or 'format=nv12'}",
+            "-c:v", "hevc_nvenc", "-preset", "p4",
+            *_hdr_encoder_args(hdr_profile, "nvenc")[1], "-rc", "vbr",
             "-b:v", vbitrate, "-maxrate", vbitrate, "-bufsize", f"{int(video_bitrate) * 2}M",
             *reencode_audio_args, output_path,
         ]
@@ -634,9 +708,10 @@ def _plain_copy_fallback(
 
     cpu_cmd = [
         "ffmpeg", "-y", "-i", input_path,
-        "-vf", _scale_filter(),
+        "-vf", f"{_scale_filter()},{_hdr_encoder_args(hdr_profile, 'cpu')[0]}" if hdr_profile else _scale_filter(),
         "-c:v", "libx265", "-preset", "veryfast", "-threads", "4",
         "-x265-params", "pools=4:frame-threads=2",
+        *_hdr_encoder_args(hdr_profile, "cpu")[1],
         "-b:v", vbitrate, "-maxrate", vbitrate, "-bufsize", f"{int(video_bitrate) * 2}M",
         *reencode_audio_args, output_path,
     ]
