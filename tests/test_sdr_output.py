@@ -203,3 +203,19 @@ def test_verify_output_reports_raw_ffprobe_response_when_video_missing(monkeypat
         assert "size=" in message
     else:
         raise AssertionError("Expected output validation to fail")
+
+
+
+def test_verify_output_accepts_ffprobe_csv_stream_fields_with_trailing_commas(monkeypatch, tmp_path):
+    output = tmp_path / "valid_sdr.mp4"
+    output.write_bytes(b"non-empty test output")
+
+    def fake_probe(*_args, **_kwargs):
+        import subprocess
+        return subprocess.CompletedProcess(
+            args=["ffprobe"], returncode=0, stdout="video,\\naudio,\\n", stderr="",
+        )
+
+    monkeypatch.setattr(processor.subprocess, "run", fake_probe)
+
+    processor.verify_output(str(output), expect_audio=True)
