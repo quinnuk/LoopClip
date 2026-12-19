@@ -297,7 +297,14 @@ def download_video(
     is_audio = quality == "audio_only"
     video_only = not is_audio and not include_audio
     format_selector = (
-        "bestvideo[ext=mp4]/bestvideo" if video_only
+        (
+            "bestvideo[height<=2160][dynamic_range=HDR][vcodec!*=av01]/"
+            "bestvideo[height<=2160][dynamic_range=HDR]/"
+            "bestvideo[dynamic_range=HDR][vcodec!*=av01]/"
+            "bestvideo[dynamic_range=HDR]/"
+            "bestvideo[height<=2160]/bestvideo"
+        ) if video_only and quality == "4k_hdr"
+        else "bestvideo[ext=mp4]/bestvideo" if video_only
         else FORMAT_SELECTORS.get(quality, FORMAT_SELECTORS["best"])
     )
 
