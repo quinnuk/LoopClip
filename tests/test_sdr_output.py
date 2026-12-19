@@ -213,7 +213,7 @@ def test_verify_output_accepts_ffprobe_csv_stream_fields_with_trailing_commas(mo
     def fake_probe(*_args, **_kwargs):
         import subprocess
         return subprocess.CompletedProcess(
-            args=["ffprobe"], returncode=0, stdout="video,\\naudio,\\n", stderr="",
+            args=["ffprobe"], returncode=0, stdout="video,\naudio,\n", stderr="",
         )
 
     monkeypatch.setattr(processor.subprocess, "run", fake_probe)
