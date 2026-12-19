@@ -1138,7 +1138,10 @@ def verify_output(path: str, expect_audio: bool) -> None:
             f"FFprobe could not open the output file - it may be corrupt: {path}"
         )
 
-    streams = result.stdout.strip().splitlines()
+    # FFprobe's CSV writer may append a trailing delimiter (for example,
+    # "video,") even when only codec_type was requested. Compare the first
+    # CSV field rather than requiring the entire line to equal the stream type.
+    streams = [line.split(",", 1)[0].strip() for line in result.stdout.splitlines() if line.strip()]
     if "video" not in streams:
         # Keep FFprobe's raw response so real-world failures can be diagnosed
         # even when FFmpeg returned success and left a non-empty output file.
