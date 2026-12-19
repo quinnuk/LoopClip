@@ -24,8 +24,9 @@ def _run(command):
     return result
 
 
-def test_real_hdr_to_sdr_conversion(tmp_path):
-    """Convert a tagged 10-bit PQ source through the real SDR pipeline."""
+@pytest.mark.parametrize("source_encoder", ["libaom-av1", "libx265", "ffv1"])
+def test_real_hdr_to_sdr_conversion(source_encoder, tmp_path):
+    """Convert 10-bit PQ inputs from AV1, HEVC and FFV1 through the real SDR path."""
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
@@ -40,10 +41,11 @@ def test_real_hdr_to_sdr_conversion(tmp_path):
         )
     assert "libx264" in encoders, "The FFmpeg build is missing the libx264 encoder"
 
-    assert "ffv1" in encoders, "The FFmpeg build is missing the FFV1 test encoder"
+    if source_encoder not in encoders:
+        pytest.skip(f"This FFmpeg build does not include {source_encoder}")
 
-    hdr_input = tmp_path / "synthetic-pq-hdr.mkv"
-    sdr_output = tmp_path / "synthetic-pq-hdr (SDR).mp4"
+    hdr_input = tmp_path / f"synthetic-pq-{source_encoder}.mkv"
+    sdr_output = tmp_path / f"synthetic-pq-{source_encoder} (SDR).mp4"
 
     source_command = [
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
@@ -51,19 +53,32 @@ def test_real_hdr_to_sdr_conversion(tmp_path):
         "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000",
         "-t", "2",
         "-map", "0:v:0", "-map", "1:a:0",
-        "-vf", "format=yuv420p10le,setparams=range=limited:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
+        # Set colour properties on the frames as well as the output stream.
+        # Encoder/container flags alone were not reliably propagated by the
+        # Windows FFmpeg build used in CI.
+        "-vf", (
+            "format=yuv420p10le,"
+            "setparams=range=limited:color_primaries=bt2020:"
+            "color_trc=smpte2084:colorspace=bt2020nc"
+        ),
         "-pix_fmt", "yuv420p10le",
         "-color_primaries", "bt2020",
         "-color_trc", "smpte2084",
         "-colorspace", "bt2020nc",
     ]
 
-    source_command += [
-        "-c:v", "ffv1", "-level", "3",
-        "-color_primaries", "bt2020",
-        "-color_trc", "smpte2084",
-        "-colorspace", "bt2020nc",
-    ]
+    if source_encoder == "libaom-av1":
+        source_command += [
+            "-c:v", "libaom-av1", "-cpu-used", "8", "-row-mt", "1",
+            "-crf", "35", "-b:v", "0",
+        ]
+    elif source_encoder == "libx265":
+        source_command += [
+            "-c:v", "libx265", "-preset", "ultrafast",
+            "-x265-params", "log-level=error:pools=4:frame-threads=2",
+        ]
+    else:
+        source_command += ["-c:v", "ffv1", "-level", "3"]
 
     source_command += [
         "-c:a", "aac", "-b:a", "96k", "-shortest", str(hdr_input),
@@ -71,8 +86,7 @@ def test_real_hdr_to_sdr_conversion(tmp_path):
     _run(source_command)
 
     # Check the fixture with the same external probe used by the application.
-    # Frame-level setparams tags matter here: relying only on encoder/container
-    # colour flags is not portable across FFmpeg encoders and muxers.
+    # This distinguishes a broken test fixture from a regression in detection.
     source_probe = _run([
         ffprobe, "-v", "error", "-select_streams", "v:0",
         "-show_entries",
@@ -104,6 +118,7 @@ def test_real_hdr_to_sdr_conversion(tmp_path):
     assert profile["transfer"] == "smpte2084"
     assert profile["primaries"] == "bt2020"
     assert profile["space"] == "bt2020nc"
+    assert profile["pix_fmt"] == "yuv420p10le"
 
     created = processor.create_sdr_version(
         input_path=str(hdr_input),
