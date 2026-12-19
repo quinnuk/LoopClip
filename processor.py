@@ -1140,6 +1140,15 @@ def verify_output(path: str, expect_audio: bool) -> None:
 
     streams = result.stdout.strip().splitlines()
     if "video" not in streams:
-        raise OutputValidationError(f"Output file has no video stream: {path}")
+        # Keep FFprobe's raw response so real-world failures can be diagnosed
+        # even when FFmpeg returned success and left a non-empty output file.
+        probe_stdout = (result.stdout or "").strip() or "<empty>"
+        probe_stderr = (result.stderr or "").strip() or "<empty>"
+        raise OutputValidationError(
+            f"Output file has no video stream: {path} "
+            f"(size={p.stat().st_size} bytes; "
+            f"ffprobe stdout={probe_stdout!r}; "
+            f"ffprobe stderr={probe_stderr!r})"
+        )
     if expect_audio and "audio" not in streams:
         raise OutputValidationError(f"Output file is missing its audio stream: {path}")
