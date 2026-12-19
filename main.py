@@ -92,6 +92,7 @@ STATE_COLORS = {
     QueueState.ANALYZING: "#3BB8EA",
     QueueState.TRIMMING: "#E8A33D",
     QueueState.LOOPING: "#B47EE8",
+    QueueState.SDR_CONVERTING: "#D2A8FF",
     QueueState.FINISHED: "#3FB950",
     QueueState.ERROR: "#F85149",
     QueueState.CANCELLED: "#8B8F98",
@@ -1000,6 +1001,25 @@ class LoopClipApp(ctk.CTk):
             command=lambda label: self.quality_var.set(quality_values_by_label[label]),
         ).pack(fill="x", pady=(2, 6))
 
+        self.create_sdr_version_var = ctk.BooleanVar(
+            value=bool(self.cfg.get("create_sdr_version", False))
+        )
+        create_sdr_cb = ctk.CTkCheckBox(
+            left,
+            text="Also create an SDR version (for HDR sources)",
+            variable=self.create_sdr_version_var,
+            fg_color=COLOR_ACCENT,
+            hover_color=COLOR_ACCENT_HOVER,
+        )
+        create_sdr_cb.pack(anchor="w", pady=(0, 6))
+        _add_tooltip(
+            create_sdr_cb,
+            "When the downloaded video is HDR10/PQ or HLG, create a second "
+            "8-bit H.264 SDR copy using proper HDR-to-SDR tone mapping to "
+            "BT.709. The original HDR output is kept. No duplicate is made "
+            "when the source is already SDR.",
+        )
+
         video_bitrate_row = ctk.CTkFrame(left, fg_color="transparent")
         video_bitrate_row.pack(fill="x", pady=(2, 0))
         video_bitrate_label = ctk.CTkLabel(video_bitrate_row, text="Video Bitrate", anchor="w")
@@ -1618,6 +1638,7 @@ class LoopClipApp(ctk.CTk):
                 seamless_loop=self.seamless_loop_var.get(),
                 crossfade_seconds=float(self._label_to_crossfade(self.crossfade_var.get())),
                 use_nvenc=self.nvenc_available,
+                create_sdr_version=self.create_sdr_version_var.get(),
             )
             self.queue_manager.add_item(item)
             added += 1
@@ -1696,6 +1717,7 @@ class LoopClipApp(ctk.CTk):
             "delete_original": self.delete_original_var.get(),
             "open_folder_when_finished": self.open_folder_var.get(),
             "seamless_loop": self.seamless_loop_var.get(),
+            "create_sdr_version": self.create_sdr_version_var.get(),
             "crossfade_seconds": float(self._label_to_crossfade(self.crossfade_var.get())),
             "last_url": "",
         })
@@ -1852,6 +1874,7 @@ class LoopClipApp(ctk.CTk):
         # kind of content actually needs to change - not on every refresh.
         if item.state in (
             QueueState.DOWNLOADING, QueueState.ANALYZING, QueueState.TRIMMING, QueueState.LOOPING,
+            QueueState.SDR_CONVERTING,
         ):
             if widgets["shown_extra"] != "detail":
                 widgets["message_label"].pack_forget()
@@ -1873,17 +1896,21 @@ class LoopClipApp(ctk.CTk):
                 widgets["detail"].pack_forget()
                 widgets["message_label"].pack(fill="x", padx=10, pady=(0, 8))
                 widgets["shown_extra"] = "message"
+            output_text = item.output_name
+            if item.sdr_output_name:
+                output_text += f"\nSDR: {item.sdr_output_name}"
             if item.warning_message:
-                # Finished, but something degraded along the way (e.g. the
-                # seamless-loop crossfade couldn't be built, so a plain
-                # trimmed clip was saved instead) - show that instead of
-                # just the filename so it isn't mistaken for a clean run.
+                # Finished, but something degraded along the way - retain
+                # the file names and show the warning rather than implying
+                # that every requested output was created successfully.
+                output_text += f"\nNote: {item.warning_message}"
                 widgets["message_label"].configure(
-                    text=f"{item.output_name}  -  {item.warning_message}",
-                    text_color="#E3B341",
+                    text=output_text, text_color="#E3B341",
                 )
             else:
-                widgets["message_label"].configure(text=item.output_name, text_color="#9AA0A6")
+                widgets["message_label"].configure(
+                    text=output_text, text_color="#9AA0A6",
+                )
         else:
             if widgets["shown_extra"] is not None:
                 widgets["detail"].pack_forget()
@@ -1895,7 +1922,7 @@ class LoopClipApp(ctk.CTk):
             (i for i in items
              if i.state in (
                  QueueState.DOWNLOADING, QueueState.ANALYZING, QueueState.TRIMMING,
-                 QueueState.LOOPING,
+                 QueueState.LOOPING, QueueState.SDR_CONVERTING,
              )),
             None,
         )

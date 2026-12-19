@@ -157,47 +157,49 @@ if errors:
     assert "tip_gone=True" in line
 
 
-@requires_display
-def test_tooltip_does_not_appear_before_the_delay_elapses(tmp_path):
-    """A quick pass-through hover (shorter than the 400ms delay) should
-    not show a tooltip - this is what stops tooltips flashing into view
-    while the cursor is just passing over a widget on its way elsewhere."""
-    script = '''
-import sys, threading, time
-sys.path.insert(0, ".")
-import main
+def test_tooltip_does_not_appear_before_the_delay_elapses():
+    """A leave event before 400ms must cancel the pending tooltip callback.
 
-app = main.LoopClipApp()
+    Use a tiny fake widget/scheduler rather than sleeping in a background
+    thread and generating cross-thread Tk events. The separate GUI test
+    above exercises the real hover/show/hide behavior.
+    """
+    import main
 
-def find_widget(widget, text):
-    for child in widget.winfo_children():
-        try:
-            if child.cget("text") == text:
-                return child
-        except Exception:
-            pass
-        found = find_widget(child, text)
-        if found:
-            return found
-    return None
+    class FakeWidget:
+        def __init__(self):
+            self.bindings = {}
+            self.pending = {}
+            self.cancelled = []
+            self._next_id = 0
 
-def do_test():
-    time.sleep(0.5)
-    label = find_widget(app, "Similarity %")
-    label._canvas.event_generate("<Enter>")
-    time.sleep(0.1)  # well under the 400ms delay
-    label._canvas.event_generate("<Leave>")
-    time.sleep(0.5)  # now past when it WOULD have shown, if not cancelled
-    app.update()
-    tip_never_shown = len(app.tk.call("wm", "stackorder", ".")) == 1
-    app.quit()
-    print("RESULT|||tip_never_shown=" + str(tip_never_shown))
+        def bind(self, sequence, callback, add=None):
+            self.bindings[sequence] = callback
 
-threading.Thread(target=do_test, daemon=True).start()
-app.mainloop()
-'''
-    result = _run_gui_script(script, tmp_path)
-    assert "tip_never_shown=True" in result.stdout, f"{result.stdout}\n{result.stderr}"
+        def after(self, delay_ms, callback):
+            self._next_id += 1
+            callback_id = f"after#{self._next_id}"
+            self.pending[callback_id] = (delay_ms, callback)
+            return callback_id
+
+        def after_cancel(self, callback_id):
+            self.cancelled.append(callback_id)
+            self.pending.pop(callback_id, None)
+
+    widget = FakeWidget()
+    tooltip = main._ToolTip(widget, "test tooltip")
+
+    # Hover schedules the display for the documented 400ms delay.
+    widget.bindings["<Enter>"]()
+    assert len(widget.pending) == 1
+    callback_id, (delay_ms, callback) = next(iter(widget.pending.items()))
+    assert delay_ms == main._ToolTip.DELAY_MS == 400
+
+    # Leaving before the timer fires must cancel that exact callback.
+    widget.bindings["<Leave>"]()
+    assert callback_id in widget.cancelled
+    assert widget.pending == {}
+    assert tooltip._after_id is None
 
 
 @requires_display

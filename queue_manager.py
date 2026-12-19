@@ -79,6 +79,7 @@ class QueueManager:
                     item.state = QueueState.QUEUED
                     item.error_message = None
                     item.warning_message = None
+                    item.sdr_output_name = None
                     item.percent = 0.0
                     item.operation = ""
                     self._notify()
@@ -153,6 +154,44 @@ class QueueManager:
 
             final_path = self._run_loop_or_finalize(item, source_for_final, duration_seconds)
 
+            # Optional SDR companion is created from the finished HDR file,
+            # not by re-downloading or re-running loop detection. This keeps
+            # the HDR and SDR versions frame-aligned with identical loop points.
+            if item.create_sdr_version:
+                item.state = QueueState.SDR_CONVERTING
+                item.operation = "Creating SDR companion"
+                item.percent = 0.0
+                self._notify()
+                sdr_path = processor.unique_output_path(str(
+                    Path(final_path).with_name(f"{Path(final_path).stem} (SDR).mp4")
+                ))
+                try:
+                    created = processor.create_sdr_version(
+                        input_path=final_path,
+                        output_path=sdr_path,
+                        video_bitrate=item.video_bitrate,
+                        audio_bitrate=item.audio_bitrate,
+                        no_audio=item.no_audio,
+                        process_holder={},
+                        cancel_check=self._cancel_check,
+                    )
+                    if created:
+                        item.sdr_output_name = Path(sdr_path).name
+                    else:
+                        note = "No SDR companion was created because the finished video is already SDR."
+                        item.warning_message = (
+                            f"{item.warning_message} {note}".strip()
+                            if item.warning_message else note
+                        )
+                except processor.CancelledError:
+                    raise
+                except Exception as exc:
+                    note = f"The HDR output was saved, but its SDR companion could not be created: {exc}"
+                    item.warning_message = (
+                        f"{item.warning_message} {note}".strip()
+                        if item.warning_message else note
+                    )
+
             # Purely-intermediate temp file (trimmed-but-not-yet-looped) -
             # always clean it up if it's not itself the final file.
             if trimmed_path and Path(trimmed_path).exists() and Path(trimmed_path) != Path(final_path):
@@ -175,7 +214,7 @@ class QueueManager:
             item.output_name = Path(final_path).name
             item.state = QueueState.FINISHED
             self._notify()
-        except downloader.DownloadCancelled:
+        except (downloader.DownloadCancelled, processor.CancelledError):
             item.state = QueueState.CANCELLED
             self._notify()
         except Exception as exc:  # noqa: BLE001 - surfaced to the UI as-is
