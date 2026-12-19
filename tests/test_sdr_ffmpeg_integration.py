@@ -51,7 +51,7 @@ def test_real_hdr_to_sdr_conversion(tmp_path):
         "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000",
         "-t", "2",
         "-map", "0:v:0", "-map", "1:a:0",
-        "-vf", "format=yuv420p10le",
+        "-vf", "format=yuv420p10le,setparams=range=limited:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
         "-pix_fmt", "yuv420p10le",
         "-color_primaries", "bt2020",
         "-color_trc", "smpte2084",
@@ -70,9 +70,36 @@ def test_real_hdr_to_sdr_conversion(tmp_path):
     ]
     _run(source_command)
 
+    # Check the fixture with the same external probe used by the application.
+    # Frame-level setparams tags matter here: relying only on encoder/container
+    # colour flags is not portable across FFmpeg encoders and muxers.
+    source_probe = _run([
+        ffprobe, "-v", "error", "-select_streams", "v:0",
+        "-show_entries",
+        "stream=codec_name,pix_fmt,color_primaries,color_transfer,color_space",
+        "-of", "json", str(hdr_input),
+    ])
+    source_streams = json.loads(source_probe.stdout).get("streams", [])
+    assert len(source_streams) == 1, (
+        f"Expected one video stream in the generated HDR fixture: {source_streams}"
+    )
+    source_video = source_streams[0]
+    assert source_video.get("pix_fmt") == "yuv420p10le", (
+        f"The generated HDR fixture is not 10-bit: {source_video}"
+    )
+    assert source_video.get("color_transfer") == "smpte2084", (
+        f"The generated HDR fixture is missing its PQ transfer tag: {source_video}"
+    )
+    assert source_video.get("color_primaries") == "bt2020", (
+        f"The generated HDR fixture is missing its BT.2020 primaries: {source_video}"
+    )
+    assert source_video.get("color_space") == "bt2020nc", (
+        f"The generated HDR fixture is missing its BT.2020 matrix: {source_video}"
+    )
+
     profile = processor._get_hdr_profile(str(hdr_input))
     assert profile is not None, (
-        "The generated source was not recognised as PQ HDR by FFprobe"
+        f"Processor did not recognise the FFprobe-confirmed PQ HDR source: {source_video}"
     )
     assert profile["transfer"] == "smpte2084"
     assert profile["primaries"] == "bt2020"
