@@ -179,3 +179,27 @@ def test_sdr_companion_removes_partial_output_when_cancelled(monkeypatch, tmp_pa
     else:
         raise AssertionError("Expected cancellation to propagate")
     assert not output.exists()
+
+
+def test_verify_output_reports_raw_ffprobe_response_when_video_missing(monkeypatch, tmp_path):
+    output = tmp_path / "empty_streams.mp4"
+    output.write_bytes(b"non-empty but not a valid video stream")
+
+    def fake_probe(*_args, **_kwargs):
+        import subprocess
+        return subprocess.CompletedProcess(
+            args=["ffprobe"], returncode=0, stdout="", stderr="probe produced no streams",
+        )
+
+    monkeypatch.setattr(processor.subprocess, "run", fake_probe)
+
+    try:
+        processor.verify_output(str(output), expect_audio=False)
+    except processor.OutputValidationError as exc:
+        message = str(exc)
+        assert "no video stream" in message
+        assert "ffprobe stdout='<empty>'" in message
+        assert "ffprobe stderr='probe produced no streams'" in message
+        assert "size=" in message
+    else:
+        raise AssertionError("Expected output validation to fail")
