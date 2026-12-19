@@ -64,6 +64,30 @@ LoopClip can also process local video files without downloading anything.
   - 320 kbps
 - Audio can also be removed completely.
 
+### HDR and SDR output
+
+LoopClip includes handling for HDR10-family (PQ / SMPTE ST 2084) and HLG video.
+
+- **4K HDR Preferred** asks yt-dlp to prefer an HDR-capable video stream, including 4K where available. If no suitable HDR stream is available, the selector can fall back to a standard video stream.
+- LoopClip checks the downloaded video stream's colour-transfer information with FFprobe to identify PQ or HLG footage.
+- When trimming can be completed with a video stream copy, the original encoded video stream is copied rather than re-encoded. This is the preferred path for retaining the source's HDR data.
+- If a stream-copy trim cannot be used and LoopClip has to re-encode, it uses a 10-bit HEVC Main 10 output and reapplies the detected HDR colour primaries, transfer characteristic and matrix. NVIDIA NVENC is tried first when available; otherwise LoopClip uses the CPU/libx265 encoder.
+- Re-encoding cannot guarantee preservation of every item of source HDR metadata. In particular, mastering-display metadata and MaxCLL/MaxFALL side data are not reconstructed. Dolby Vision preservation is not guaranteed on re-encode. The original source is not altered.
+- **Seamless crossfade is deliberately disabled for detected HDR footage.** The current crossfade filter pipeline cannot guarantee HDR colour preservation, so LoopClip saves the HDR clip without applying a crossfade and reports this in the queue warning. This avoids silently converting or damaging the HDR image.
+
+#### Optional SDR companion
+
+Enable **Also create an SDR version** to request a second file alongside the normal output.
+
+- The main output remains the HDR result. The SDR file is an additional companion, never a replacement.
+- The companion is generated from the already-finished HDR clip, so it uses the same trim and loop points and does not repeat the download or loop analysis.
+- FFmpeg converts the HDR image to standard BT.709 SDR using a tone-mapping pipeline, then encodes it as 8-bit H.264 (`yuv420p`) for broader playback compatibility.
+- The companion filename includes **`(SDR)`**, for example `Aquascape - 15s loop (SDR).mp4`.
+- If the finished video is already SDR, no duplicate SDR file is created.
+- If SDR conversion fails, LoopClip keeps the completed HDR output and displays a warning. The SDR conversion requires an FFmpeg build that includes the `zscale` and `tonemap` filters and the `libx264` encoder.
+
+The SDR option is off by default. It does not change the colour format of the main output.
+
 ### Automatic seamless loop detection
 
 LoopClip can search a video for two frames that make a good loop boundary, so you do not have to find the loop point manually.
