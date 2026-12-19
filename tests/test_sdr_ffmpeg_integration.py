@@ -66,16 +66,6 @@ def test_real_hdr_to_sdr_conversion(tmp_path):
     ]
 
     source_command += [
-            "-c:v", "libaom-av1", "-cpu-used", "8", "-row-mt", "1",
-            "-crf", "35", "-b:v", "0",
-        ]
-    else:
-        source_command += [
-            "-c:v", "libx265", "-preset", "ultrafast",
-            "-x265-params", "log-level=error",
-        ]
-
-    source_command += [
         "-c:a", "aac", "-b:a", "96k", "-shortest", str(hdr_input),
     ]
     _run(source_command)
