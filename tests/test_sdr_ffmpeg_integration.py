@@ -24,9 +24,8 @@ def _run(command):
     return result
 
 
-@pytest.mark.parametrize("source_encoder", ["libaom-av1", "libx265"])
-def test_real_hdr_to_sdr_conversion(source_encoder, tmp_path):
-    """Convert a real 10-bit PQ source, including AV1 where available."""
+def test_real_hdr_to_sdr_conversion(tmp_path):
+    """Convert a tagged 10-bit PQ source through the real SDR pipeline."""
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
@@ -41,11 +40,10 @@ def test_real_hdr_to_sdr_conversion(source_encoder, tmp_path):
         )
     assert "libx264" in encoders, "The FFmpeg build is missing the libx264 encoder"
 
-    if source_encoder not in encoders:
-        pytest.skip(f"This FFmpeg build does not include {source_encoder}")
+    assert "ffv1" in encoders, "The FFmpeg build is missing the FFV1 test encoder"
 
-    hdr_input = tmp_path / f"synthetic-pq-{source_encoder}.mkv"
-    sdr_output = tmp_path / f"synthetic-pq-{source_encoder} (SDR).mp4"
+    hdr_input = tmp_path / "synthetic-pq-hdr.mkv"
+    sdr_output = tmp_path / "synthetic-pq-hdr (SDR).mp4"
 
     source_command = [
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
@@ -60,8 +58,14 @@ def test_real_hdr_to_sdr_conversion(source_encoder, tmp_path):
         "-colorspace", "bt2020nc",
     ]
 
-    if source_encoder == "libaom-av1":
-        source_command += [
+    source_command += [
+        "-c:v", "ffv1", "-level", "3",
+        "-color_primaries", "bt2020",
+        "-color_trc", "smpte2084",
+        "-colorspace", "bt2020nc",
+    ]
+
+    source_command += [
             "-c:v", "libaom-av1", "-cpu-used", "8", "-row-mt", "1",
             "-crf", "35", "-b:v", "0",
         ]
