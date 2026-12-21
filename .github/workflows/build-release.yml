@@ -104,7 +104,7 @@ jobs:
       - name: Install Linux system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg python3-tk python3-venv
+          sudo apt-get install -y ffmpeg python3-tk python3-venv libgl1 libglib2.0-0 libsm6 libxext6 libxrender1
 
       - name: Create Python environment and install dependencies
         run: |
@@ -116,7 +116,7 @@ jobs:
       - name: Basic syntax and Linux GUI import check
         run: |
           .venv/bin/python -m py_compile main.py cli.py downloader.py processor.py loop_detector.py queue_manager.py settings.py tool_check.py version.py
-          .venv/bin/python -c "import tkinter, customtkinter, cli, downloader, processor, loop_detector, queue_manager, settings, tool_check, version"
+          .venv/bin/python -c "import tkinter, customtkinter, main, cli, downloader, processor, loop_detector, queue_manager, settings, tool_check, version"
           ffmpeg -version
           ffprobe -version
 
@@ -136,7 +136,7 @@ jobs:
       - name: Install Linux system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg python3-tk python3-venv xvfb
+          sudo apt-get install -y ffmpeg python3-tk python3-venv xvfb xauth libgl1 libglib2.0-0 libsm6 libxext6 libxrender1
 
       - name: Create Python environment and install dependencies
         run: |
@@ -152,7 +152,7 @@ jobs:
 
       - name: Build LoopClip for Linux
         run: |
-          .venv/bin/python -m PyInstaller --noconfirm --clean --onefile --windowed --name LoopClip --icon icon.png --hidden-import PIL._tkinter_finder --add-data "icon.png:." main.py
+          .venv/bin/python -m PyInstaller --noconfirm --clean --onefile --windowed --name LoopClip --hidden-import PIL._tkinter_finder --add-data "icon.png:." main.py
 
       - name: Verify Linux executable and shared libraries
         run: |
