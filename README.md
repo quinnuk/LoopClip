@@ -243,7 +243,7 @@ python main.py
 
 For background clipboard detection, also install `xclip` on X11 or `wl-clipboard` on Wayland.
 
-### Launch without a console
+### Windows: Launch without a console
 
 After installing the dependencies, either of these launchers can be used:
 
