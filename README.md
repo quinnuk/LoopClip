@@ -47,8 +47,8 @@ LoopClip can also process local video files without downloading anything.
 - **Best Available** — lets yt-dlp choose the highest-quality video/audio streams available.
 - **4K HDR Preferred** — favors an HDR-capable 4K stream when one is available.
 - **1080p Compatible** — caps the selected download at 1080p for smaller files and broader compatibility.
-- Optional **Also create an SDR version** output for HDR sources: keeps the HDR result and creates a second 8-bit H.264/BT.709 copy using FFmpeg HDR-to-SDR tone mapping. It is off by default and does not create a duplicate when the source is already SDR.
-- The SDR companion is saved alongside the HDR output with **`(SDR)`** added to its filename. It uses the same trim/loop timing as the HDR file. The HDR output is retained unchanged; the SDR file is an additional, broadly compatible copy.
+- Optional **Also create an SDR version (for HDR sources)**: creates an additional 8-bit H.264/BT.709 copy from the finished HDR loop output using FFmpeg HDR-to-SDR tone mapping. The SDR companion uses the same trim/loop timing and is saved alongside the HDR file with **`(SDR)`** added to its filename. This option is off by default and does not create a duplicate when the source is already SDR.
+- Optional **Delete the HDR original after the SDR version is created**: works only when SDR creation is enabled. LoopClip keeps the HDR file until the SDR conversion has completed and FFprobe has validated the SDR output. Only then is the HDR file removed from the output folder, leaving the SDR copy as the finished output. Both options are off by default. If conversion fails or is cancelled, or if the source is already SDR, the HDR file is kept. If Windows prevents the HDR file from being deleted (for example, because it is locked), both files are kept and LoopClip displays a warning.
 - Stream-copy trimming is attempted first, avoiding a re-encode when the source allows a clean cut.
 - When re-encoding is necessary, LoopClip uses H.265/HEVC at a selectable bitrate:
   - 8 Mbps
@@ -144,6 +144,8 @@ LoopClip remembers settings between runs, including:
 - Mute setting
 - Loop detection settings
 - Crossfade setting
+- SDR companion creation preference
+- Whether to delete the HDR original after a verified SDR conversion
 - After-download behavior
 - yt-dlp update preferences
 
@@ -259,11 +261,13 @@ pythonw main.py
    - Minimum/maximum loop length.
    - Optional seamless crossfade.
    - Optional GPU-accelerated loop analysis.
+   - For HDR sources, optionally create an SDR companion.
+   - Optionally delete the HDR original after the SDR companion has been created and validated (this requires the SDR option above).
    - After-download behavior.
 
 3. **Click Add to Queue.**
 
-   Each queued item captures the options selected when it is added. If you change an option after an item is already queued, re-add the item if you want the changed setting to apply.
+   Each queued item captures the options selected when it is added, including the SDR and HDR-deletion choices. If you change an option after an item is already queued, re-add the item if you want the changed setting to apply.
 
 4. **Click Start Queue.**
 
