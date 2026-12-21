@@ -1739,6 +1739,7 @@ class LoopClipApp(ctk.CTk):
             "open_folder_when_finished": self.open_folder_var.get(),
             "seamless_loop": self.seamless_loop_var.get(),
             "create_sdr_version": self.create_sdr_version_var.get(),
+            "delete_hdr_after_sdr": self.delete_hdr_after_sdr_var.get(),
             "crossfade_seconds": float(self._label_to_crossfade(self.crossfade_var.get())),
             "last_url": "",
         })
