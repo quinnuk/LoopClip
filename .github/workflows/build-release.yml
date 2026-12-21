@@ -185,8 +185,56 @@ jobs:
           install -m 0644 icon.png package/LoopClip-Linux/loopclip.png
           install -m 0644 install-linux.sh package/LoopClip-Linux/install-linux.sh
           install -m 0644 README-LINUX.md package/LoopClip-Linux/README-LINUX.md
+          sh -n package/LoopClip-Linux/install-linux.sh
           tar -czf dist/LoopClip-Linux-x86_64.tar.gz -C package LoopClip-Linux
           tar -tzf dist/LoopClip-Linux-x86_64.tar.gz
+
+      - name: Verify the Linux per-user installer
+        run: |
+          set -euo pipefail
+          test_home="$(mktemp -d)"
+          HOME="$test_home" sh package/LoopClip-Linux/install-linux.sh
+          test -x "$test_home/.local/opt/loopclip/LoopClip"
+          test -f "$test_home/.local/share/applications/loopclip.desktop"
+          test -f "$test_home/.local/share/icons/hicolor/256x256/apps/loopclip.png"
+          grep -q '^Icon=loopclip
+
+      - name: Upload Linux desktop package
+        uses: actions/upload-artifact@v4
+        with:
+          name: LoopClip-linux-x86_64
+          path: dist/LoopClip-Linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish Windows and Linux packages
+    needs: [build, build-linux]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Download Windows executable
+        uses: actions/download-artifact@v4
+        with:
+          name: LoopClip-exe
+          path: dist/windows
+
+      - name: Download Linux desktop package
+        uses: actions/download-artifact@v4
+        with:
+          name: LoopClip-linux-x86_64
+          path: dist/linux
+
+      - name: Attach Windows and Linux packages to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/windows/LoopClip.exe
+            dist/linux/LoopClip-Linux-x86_64.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+ "$test_home/.local/share/applications/loopclip.desktop"
+          grep -q '^Exec=' "$test_home/.local/share/applications/loopclip.desktop"
 
       - name: Upload Linux desktop package
         uses: actions/upload-artifact@v4
