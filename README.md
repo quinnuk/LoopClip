@@ -4,7 +4,7 @@
 
 **Download YouTube videos and turn them into seamless, looping 4K screensavers — automatically.**
 
-![Platform](https://img.shields.io/badge/platform-Windows%2011-0078D6)
+![Platform](https://img.shields.io/badge/platform-Windows%2011%20%7C%20Debian%20Linux-0078D6)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -22,7 +22,7 @@
 
 ## Overview
 
-LoopClip is a Windows desktop application for turning YouTube videos — aquariums, aquascapes, fireplaces, rain, nature, or anything else — into ready-to-use looping video clips.
+LoopClip is a desktop application for Windows 11 and Debian Linux that turns YouTube videos — aquariums, aquascapes, fireplaces, rain, nature, or anything else — into ready-to-use looping video clips.
 
 It can download a source, automatically find a good loop point, trim the video, optionally crossfade the loop point, and encode when necessary. It is designed with 4K screensavers and ambient-display setups in mind, including Projectivy Launcher, but the resulting videos can be used anywhere a normal video file is supported.
 
@@ -161,6 +161,7 @@ Settings from the old **Aquarium Downloader** application are migrated automatic
 | Requirement | Notes |
 |---|---|
 | Windows 11 | Supported desktop platform |
+| Debian 12 / 13 (64-bit) | Supported Linux desktop platform; pre-built x86_64 package |
 | Python 3.10+ | Needed when running LoopClip from source |
 | FFmpeg | Required; must be installed and available on `PATH` |
 | NVIDIA GPU | Optional; enables NVENC encoding when supported |
@@ -199,27 +200,48 @@ The **About** dialog performs an actual small NVENC capability check and reports
 
 ## Download
 
-The easiest way to use LoopClip is to download the latest pre-built release:
+Download the latest pre-built packages from the GitHub Releases page:
 
 **[Download the latest release](https://github.com/quinnuk/LoopClip/releases)**
 
-The standalone executable does not require Python to be installed.
+- **Windows 11:** `LoopClip.exe` — standalone executable; Python does not need to be installed.
+- **Debian Linux (64-bit):** `LoopClip-Linux-x86_64.tar.gz` — desktop package with the application, icon and per-user desktop-menu installer. Extract it and follow the included `README-LINUX.md`.
 
-FFmpeg is still required separately and must be available on `PATH`.
+The Linux package is built separately on Linux and is not a Windows executable. On both platforms, FFmpeg and FFprobe must be installed separately and available on `PATH`.
 
 ## Getting Started
 
 ### Run from source
 
-```bash
+**Windows (PowerShell):**
+
+```powershell
 cd LoopClip
 python -m venv venv
-venv\Scripts\activate
+.\\venv\\Scripts\\Activate.ps1
 pip install -r requirements.txt
 python main.py
 ```
 
-If you already have the required packages installed globally, you can skip the virtual environment.
+**Linux (Debian):**
+
+Install the system GUI and media dependencies first:
+
+```bash
+sudo apt install python3-tk ffmpeg
+```
+
+Then run LoopClip from the repository:
+
+```bash
+cd LoopClip
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python main.py
+```
+
+For background clipboard detection, also install `xclip` on X11 or `wl-clipboard` on Wayland.
 
 ### Launch without a console
 
