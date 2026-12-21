@@ -1659,6 +1659,7 @@ class LoopClipApp(ctk.CTk):
                 crossfade_seconds=float(self._label_to_crossfade(self.crossfade_var.get())),
                 use_nvenc=self.nvenc_available,
                 create_sdr_version=self.create_sdr_version_var.get(),
+                delete_hdr_after_sdr=self.delete_hdr_after_sdr_var.get(),
             )
             self.queue_manager.add_item(item)
             added += 1
