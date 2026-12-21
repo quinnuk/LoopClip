@@ -33,6 +33,7 @@ DEFAULTS = {
     "delete_temp_on_error": True,
     "open_folder_when_finished": True,
     "create_sdr_version": False,
+    "delete_hdr_after_sdr": False,
 }
 
 
