@@ -4,7 +4,7 @@
 
 **Download YouTube videos and turn them into seamless, looping 4K screensavers — automatically.**
 
-![Platform](https://img.shields.io/badge/platform-Windows%2011-0078D6)
+![Platform](https://img.shields.io/badge/platform-Windows%2011%20%7C%20Debian%20Linux-0078D6)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -22,7 +22,7 @@
 
 ## Overview
 
-LoopClip is a Windows desktop application for turning YouTube videos — aquariums, aquascapes, fireplaces, rain, nature, or anything else — into ready-to-use looping video clips.
+LoopClip is a desktop application for Windows 11 and Debian Linux that turns YouTube videos — aquariums, aquascapes, fireplaces, rain, nature, or anything else — into ready-to-use looping video clips.
 
 It can download a source, automatically find a good loop point, trim the video, optionally crossfade the loop point, and encode when necessary. It is designed with 4K screensavers and ambient-display setups in mind, including Projectivy Launcher, but the resulting videos can be used anywhere a normal video file is supported.
 
@@ -47,8 +47,8 @@ LoopClip can also process local video files without downloading anything.
 - **Best Available** — lets yt-dlp choose the highest-quality video/audio streams available.
 - **4K HDR Preferred** — favors an HDR-capable 4K stream when one is available.
 - **1080p Compatible** — caps the selected download at 1080p for smaller files and broader compatibility.
-- Optional **Also create an SDR version** output for HDR sources: keeps the HDR result and creates a second 8-bit H.264/BT.709 copy using FFmpeg HDR-to-SDR tone mapping. It is off by default and does not create a duplicate when the source is already SDR.
-- The SDR companion is saved alongside the HDR output with **`(SDR)`** added to its filename. It uses the same trim/loop timing as the HDR file. The HDR output is retained unchanged; the SDR file is an additional, broadly compatible copy.
+- Optional **Also create an SDR version (for HDR sources)**: creates an additional 8-bit H.264/BT.709 copy from the finished HDR loop output using FFmpeg HDR-to-SDR tone mapping. The SDR companion uses the same trim/loop timing and is saved alongside the HDR file with **`(SDR)`** added to its filename. This option is off by default and does not create a duplicate when the source is already SDR.
+- Optional **Delete the HDR original after the SDR version is created**: works only when SDR creation is enabled. LoopClip keeps the HDR file until the SDR conversion has completed and FFprobe has validated the SDR output. Only then is the HDR file removed from the output folder, leaving the SDR copy as the finished output. Both options are off by default. If conversion fails or is cancelled, or if the source is already SDR, the HDR file is kept. If Windows prevents the HDR file from being deleted (for example, because it is locked), both files are kept and LoopClip displays a warning.
 - Stream-copy trimming is attempted first, avoiding a re-encode when the source allows a clean cut.
 - When re-encoding is necessary, LoopClip uses H.265/HEVC at a selectable bitrate:
   - 8 Mbps
@@ -168,6 +168,8 @@ LoopClip remembers settings between runs, including:
 - Mute setting
 - Loop detection settings
 - Crossfade setting
+- SDR companion creation preference
+- Whether to delete the HDR original after a verified SDR conversion
 - After-download behavior
 - yt-dlp update preferences
 
@@ -183,6 +185,7 @@ Settings from the old **Aquarium Downloader** application are migrated automatic
 | Requirement | Notes |
 |---|---|
 | Windows 11 | Supported desktop platform |
+| Debian 12 / 13 (64-bit) | Supported Linux desktop platform; pre-built x86_64 package |
 | Python 3.10+ | Needed when running LoopClip from source |
 | FFmpeg | Required; must be installed and available on `PATH` |
 | NVIDIA GPU | Optional; enables NVENC encoding when supported |
@@ -221,29 +224,50 @@ The **About** dialog performs an actual small NVENC capability check and reports
 
 ## Download
 
-The easiest way to use LoopClip is to download the latest pre-built release:
+Download the latest pre-built packages from the GitHub Releases page:
 
 **[Download the latest release](https://github.com/quinnuk/LoopClip/releases)**
 
-The standalone executable does not require Python to be installed.
+- **Windows 11:** `LoopClip.exe` — standalone executable; Python does not need to be installed.
+- **Debian Linux (64-bit):** `LoopClip-Linux-x86_64.tar.gz` — desktop package with the application, icon and per-user desktop-menu installer. Extract it and follow the included `README-LINUX.md`.
 
-FFmpeg is still required separately and must be available on `PATH`.
+The Linux package is built separately on Linux and is not a Windows executable. On both platforms, FFmpeg and FFprobe must be installed separately and available on `PATH`.
 
 ## Getting Started
 
 ### Run from source
 
-```bash
+**Windows (PowerShell):**
+
+```powershell
 cd LoopClip
 python -m venv venv
-venv\Scripts\activate
+.\\venv\\Scripts\\Activate.ps1
 pip install -r requirements.txt
 python main.py
 ```
 
-If you already have the required packages installed globally, you can skip the virtual environment.
+**Linux (Debian):**
 
-### Launch without a console
+Install the system GUI and media dependencies first:
+
+```bash
+sudo apt install python3-tk ffmpeg
+```
+
+Then run LoopClip from the repository:
+
+```bash
+cd LoopClip
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python main.py
+```
+
+For background clipboard detection, also install `xclip` on X11 or `wl-clipboard` on Wayland.
+
+### Windows: Launch without a console
 
 After installing the dependencies, either of these launchers can be used:
 
@@ -283,11 +307,13 @@ pythonw main.py
    - Minimum/maximum loop length.
    - Optional seamless crossfade.
    - Optional GPU-accelerated loop analysis.
+   - For HDR sources, optionally create an SDR companion.
+   - Optionally delete the HDR original after the SDR companion has been created and validated (this requires the SDR option above).
    - After-download behavior.
 
 3. **Click Add to Queue.**
 
-   Each queued item captures the options selected when it is added. If you change an option after an item is already queued, re-add the item if you want the changed setting to apply.
+   Each queued item captures the options selected when it is added, including the SDR and HDR-deletion choices. If you change an option after an item is already queued, re-add the item if you want the changed setting to apply.
 
 4. **Click Start Queue.**
 

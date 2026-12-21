@@ -15,6 +15,7 @@ two-column options layout with a segmented quality selector):
 
 import os
 import platform
+import subprocess
 import tempfile
 import threading
 import time
@@ -363,13 +364,27 @@ class LoopClipApp(ctk.CTk):
         self.nvenc_available = available
 
     def _set_app_icon(self):
-        """Sets the window/taskbar icon from icon.ico if it's present next
-        to main.py. Missing or unreadable icon files are non-fatal - the
-        app should still run fine with the default icon."""
-        icon_path = Path(__file__).resolve().parent / "icon.ico"
+        """Load the platform-appropriate application icon when available.
+
+        Windows uses the existing ICO file. Linux desktop builds include a
+        PNG beside the frozen application and use Tk's cross-platform
+        iconphoto API. Missing or unreadable icons are non-fatal.
+        """
+        app_dir = Path(__file__).resolve().parent
+        if os.name == "nt":
+            icon_path = app_dir / "icon.ico"
+            if icon_path.exists():
+                try:
+                    self.iconbitmap(str(icon_path))
+                except tk.TclError:
+                    pass
+            return
+
+        icon_path = app_dir / "icon.png"
         if icon_path.exists():
             try:
-                self.iconbitmap(str(icon_path))
+                self._app_icon = tk.PhotoImage(file=str(icon_path))
+                self.iconphoto(True, self._app_icon)
             except tk.TclError:
                 pass
 
@@ -1020,6 +1035,26 @@ class LoopClipApp(ctk.CTk):
             "when the source is already SDR.",
         )
 
+        self.delete_hdr_after_sdr_var = ctk.BooleanVar(
+            value=bool(self.cfg.get("delete_hdr_after_sdr", False))
+        )
+        delete_hdr_after_sdr_cb = ctk.CTkCheckBox(
+            left,
+            text="Delete the HDR original after the SDR version is created",
+            variable=self.delete_hdr_after_sdr_var,
+            fg_color=COLOR_ACCENT,
+            hover_color=COLOR_ACCENT_HOVER,
+        )
+        delete_hdr_after_sdr_cb.pack(anchor="w", pady=(0, 6))
+        _add_tooltip(
+            delete_hdr_after_sdr_cb,
+            "Only applies when 'Also create an SDR version' is enabled. "
+            "LoopClip keeps the HDR file unless SDR conversion succeeds and "
+            "the resulting SDR file passes FFprobe validation. If conversion "
+            "fails, is cancelled, or the source is already SDR, the HDR file "
+            "is not deleted.",
+        )
+
         video_bitrate_row = ctk.CTkFrame(left, fg_color="transparent")
         video_bitrate_row.pack(fill="x", pady=(2, 0))
         video_bitrate_label = ctk.CTkLabel(video_bitrate_row, text="Video Bitrate", anchor="w")
@@ -1639,6 +1674,7 @@ class LoopClipApp(ctk.CTk):
                 crossfade_seconds=float(self._label_to_crossfade(self.crossfade_var.get())),
                 use_nvenc=self.nvenc_available,
                 create_sdr_version=self.create_sdr_version_var.get(),
+                delete_hdr_after_sdr=self.delete_hdr_after_sdr_var.get(),
             )
             self.queue_manager.add_item(item)
             added += 1
@@ -1718,6 +1754,7 @@ class LoopClipApp(ctk.CTk):
             "open_folder_when_finished": self.open_folder_var.get(),
             "seamless_loop": self.seamless_loop_var.get(),
             "create_sdr_version": self.create_sdr_version_var.get(),
+            "delete_hdr_after_sdr": self.delete_hdr_after_sdr_var.get(),
             "crossfade_seconds": float(self._label_to_crossfade(self.crossfade_var.get())),
             "last_url": "",
         })
@@ -1966,8 +2003,19 @@ class LoopClipApp(ctk.CTk):
             return
         self._last_opened_folder = folder
         try:
-            os.startfile(folder)  # Windows only
+            if os.name == "nt":
+                os.startfile(folder)
+            else:
+                opener = "open" if platform.system() == "Darwin" else "xdg-open"
+                subprocess.Popen(
+                    [opener, folder],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
         except (AttributeError, OSError):
+            # Opening a file manager is a convenience, not a processing
+            # failure. Keep the finished output even if no opener is present.
             pass
 
     def _refresh_buttons(self):
