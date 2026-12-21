@@ -1020,6 +1020,26 @@ class LoopClipApp(ctk.CTk):
             "when the source is already SDR.",
         )
 
+        self.delete_hdr_after_sdr_var = ctk.BooleanVar(
+            value=bool(self.cfg.get("delete_hdr_after_sdr", False))
+        )
+        delete_hdr_after_sdr_cb = ctk.CTkCheckBox(
+            left,
+            text="Delete the HDR original after the SDR version is created",
+            variable=self.delete_hdr_after_sdr_var,
+            fg_color=COLOR_ACCENT,
+            hover_color=COLOR_ACCENT_HOVER,
+        )
+        delete_hdr_after_sdr_cb.pack(anchor="w", pady=(0, 6))
+        _add_tooltip(
+            delete_hdr_after_sdr_cb,
+            "Only applies when 'Also create an SDR version' is enabled. "
+            "LoopClip keeps the HDR file unless SDR conversion succeeds and "
+            "the resulting SDR file passes FFprobe validation. If conversion "
+            "fails, is cancelled, or the source is already SDR, the HDR file "
+            "is not deleted.",
+        )
+
         video_bitrate_row = ctk.CTkFrame(left, fg_color="transparent")
         video_bitrate_row.pack(fill="x", pady=(2, 0))
         video_bitrate_label = ctk.CTkLabel(video_bitrate_row, text="Video Bitrate", anchor="w")
