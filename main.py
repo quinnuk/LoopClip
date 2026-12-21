@@ -15,6 +15,7 @@ two-column options layout with a segmented quality selector):
 
 import os
 import platform
+import subprocess
 import tempfile
 import threading
 import time
@@ -363,13 +364,27 @@ class LoopClipApp(ctk.CTk):
         self.nvenc_available = available
 
     def _set_app_icon(self):
-        """Sets the window/taskbar icon from icon.ico if it's present next
-        to main.py. Missing or unreadable icon files are non-fatal - the
-        app should still run fine with the default icon."""
-        icon_path = Path(__file__).resolve().parent / "icon.ico"
+        """Load the platform-appropriate application icon when available.
+
+        Windows uses the existing ICO file. Linux desktop builds include a
+        PNG beside the frozen application and use Tk's cross-platform
+        iconphoto API. Missing or unreadable icons are non-fatal.
+        """
+        app_dir = Path(__file__).resolve().parent
+        if os.name == "nt":
+            icon_path = app_dir / "icon.ico"
+            if icon_path.exists():
+                try:
+                    self.iconbitmap(str(icon_path))
+                except tk.TclError:
+                    pass
+            return
+
+        icon_path = app_dir / "icon.png"
         if icon_path.exists():
             try:
-                self.iconbitmap(str(icon_path))
+                self._app_icon = tk.PhotoImage(file=str(icon_path))
+                self.iconphoto(True, self._app_icon)
             except tk.TclError:
                 pass
 
@@ -1988,8 +2003,19 @@ class LoopClipApp(ctk.CTk):
             return
         self._last_opened_folder = folder
         try:
-            os.startfile(folder)  # Windows only
+            if os.name == "nt":
+                os.startfile(folder)
+            else:
+                opener = "open" if platform.system() == "Darwin" else "xdg-open"
+                subprocess.Popen(
+                    [opener, folder],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
         except (AttributeError, OSError):
+            # Opening a file manager is a convenience, not a processing
+            # failure. Keep the finished output even if no opener is present.
             pass
 
     def _refresh_buttons(self):
