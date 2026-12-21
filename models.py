@@ -63,6 +63,8 @@ class QueueItem:
     use_nvenc: bool = True
     # Create a BT.709 SDR companion when the finished source is HDR.
     create_sdr_version: bool = False
+    # Delete the finished HDR output only after its SDR companion is verified.
+    delete_hdr_after_sdr: bool = False
 
     # -- runtime/display fields, updated by queue_manager as the item runs --
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
