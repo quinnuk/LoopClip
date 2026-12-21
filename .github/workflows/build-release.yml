@@ -5,7 +5,7 @@ name: Build and Release LoopClip
 # newer Debian releases, including Debian 13.
 on:
   push:
-    branches: [master, feature/hdr10-preservation]
+    branches: [master]
   pull_request:
     branches: [master]
   release:
