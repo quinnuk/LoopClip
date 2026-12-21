@@ -220,6 +220,7 @@ def test_verify_output_accepts_ffprobe_csv_stream_fields_with_trailing_commas(mo
 
     processor.verify_output(str(output), expect_audio=True)
 
+
 def test_queue_deletes_hdr_only_after_verified_sdr_creation(monkeypatch, tmp_path):
     from models import QueueItem, QueueState
     from queue_manager import QueueManager
@@ -314,7 +315,7 @@ def test_queue_keeps_hdr_when_sdr_creation_fails(monkeypatch, tmp_path):
     )
 
     def failed_sdr(_input_path, output_path, **_kwargs):
-        Path(output_path).write_bytes(b"partial SDR")
+        # The production converter removes its partial output before raising.
         raise RuntimeError("simulated conversion/validation failure")
 
     monkeypatch.setattr(processor, "create_sdr_version", failed_sdr)
