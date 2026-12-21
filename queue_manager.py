@@ -153,6 +153,7 @@ class QueueManager:
                 duration_seconds = processor.get_duration_seconds(downloaded_path)
 
             final_path = self._run_loop_or_finalize(item, source_for_final, duration_seconds)
+            final_output_name = Path(final_path).name
 
             # Optional SDR companion is created from the finished HDR file,
             # not by re-downloading or re-running loop detection. This keeps
@@ -177,6 +178,24 @@ class QueueManager:
                     )
                     if created:
                         item.sdr_output_name = Path(sdr_path).name
+                        if item.delete_hdr_after_sdr:
+                            try:
+                                # create_sdr_version returns True only after
+                                # FFprobe has verified the SDR output. Keep the
+                                # HDR original on every earlier failure path.
+                                Path(final_path).unlink()
+                                final_output_name = Path(sdr_path).name
+                                item.sdr_output_name = None
+                            except OSError as exc:
+                                note = (
+                                    "The SDR version was created and verified, "
+                                    "but the HDR original could not be deleted: "
+                                    f"{exc}"
+                                )
+                                item.warning_message = (
+                                    f"{item.warning_message} {note}".strip()
+                                    if item.warning_message else note
+                                )
                     else:
                         note = "No SDR companion was created because the finished video is already SDR."
                         item.warning_message = (
@@ -211,7 +230,7 @@ class QueueManager:
                 except OSError:
                     pass
 
-            item.output_name = Path(final_path).name
+            item.output_name = final_output_name
             item.state = QueueState.FINISHED
             self._notify()
         except (downloader.DownloadCancelled, processor.CancelledError):
