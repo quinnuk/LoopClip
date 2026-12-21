@@ -219,3 +219,111 @@ def test_verify_output_accepts_ffprobe_csv_stream_fields_with_trailing_commas(mo
     monkeypatch.setattr(processor.subprocess, "run", fake_probe)
 
     processor.verify_output(str(output), expect_audio=True)
+
+def test_queue_deletes_hdr_only_after_verified_sdr_creation(monkeypatch, tmp_path):
+    from models import QueueItem, QueueState
+    from queue_manager import QueueManager
+
+    downloaded = tmp_path / "downloaded_hdr.mp4"
+    downloaded.write_bytes(b"download")
+    finished_hdr = tmp_path / "Aquascape - 10s loop.mp4"
+    finished_hdr.write_bytes(b"finished HDR")
+
+    manager = QueueManager(on_update=lambda: None, temp_root=tmp_path / "temp")
+    item = QueueItem(
+        url="https://example.invalid/video",
+        quality="4k_hdr",
+        no_audio=False,
+        audio_bitrate="original",
+        video_bitrate="15",
+        auto_loop=False,
+        loop_method="combined",
+        similarity=98.0,
+        search_start="00:00:00",
+        search_stop="",
+        downsample=1,
+        min_loop_seconds=None,
+        max_loop_seconds=None,
+        output_folder=str(tmp_path),
+        delete_original=False,
+        seamless_loop=False,
+        crossfade_seconds=2.0,
+        create_sdr_version=True,
+        delete_hdr_after_sdr=True,
+    )
+    monkeypatch.setattr(manager, "_run_download", lambda _item: str(downloaded))
+    monkeypatch.setattr(processor, "get_duration_seconds", lambda _path: 10.0)
+    monkeypatch.setattr(
+        manager, "_run_loop_or_finalize",
+        lambda _item, _source, _duration: str(finished_hdr),
+    )
+
+    def create_verified_sdr(input_path, output_path, **_kwargs):
+        assert Path(input_path).exists()
+        Path(output_path).write_bytes(b"verified SDR")
+        return True  # Production returns True only after FFprobe validation.
+
+    monkeypatch.setattr(processor, "create_sdr_version", create_verified_sdr)
+
+    manager._process_item(item)
+
+    sdr_path = tmp_path / "Aquascape - 10s loop (SDR).mp4"
+    assert item.state == QueueState.FINISHED
+    assert not finished_hdr.exists()
+    assert sdr_path.exists()
+    assert item.output_name == sdr_path.name
+    assert item.sdr_output_name is None
+
+
+def test_queue_keeps_hdr_when_sdr_creation_fails(monkeypatch, tmp_path):
+    from models import QueueItem, QueueState
+    from queue_manager import QueueManager
+
+    downloaded = tmp_path / "downloaded_hdr.mp4"
+    downloaded.write_bytes(b"download")
+    finished_hdr = tmp_path / "Aquascape - 10s loop.mp4"
+    finished_hdr.write_bytes(b"finished HDR")
+
+    manager = QueueManager(on_update=lambda: None, temp_root=tmp_path / "temp")
+    item = QueueItem(
+        url="https://example.invalid/video",
+        quality="4k_hdr",
+        no_audio=False,
+        audio_bitrate="original",
+        video_bitrate="15",
+        auto_loop=False,
+        loop_method="combined",
+        similarity=98.0,
+        search_start="00:00:00",
+        search_stop="",
+        downsample=1,
+        min_loop_seconds=None,
+        max_loop_seconds=None,
+        output_folder=str(tmp_path),
+        delete_original=False,
+        seamless_loop=False,
+        crossfade_seconds=2.0,
+        create_sdr_version=True,
+        delete_hdr_after_sdr=True,
+    )
+    monkeypatch.setattr(manager, "_run_download", lambda _item: str(downloaded))
+    monkeypatch.setattr(processor, "get_duration_seconds", lambda _path: 10.0)
+    monkeypatch.setattr(
+        manager, "_run_loop_or_finalize",
+        lambda _item, _source, _duration: str(finished_hdr),
+    )
+
+    def failed_sdr(_input_path, output_path, **_kwargs):
+        Path(output_path).write_bytes(b"partial SDR")
+        raise RuntimeError("simulated conversion/validation failure")
+
+    monkeypatch.setattr(processor, "create_sdr_version", failed_sdr)
+
+    manager._process_item(item)
+
+    assert item.state == QueueState.FINISHED
+    assert finished_hdr.exists()
+    assert not (tmp_path / "Aquascape - 10s loop (SDR).mp4").exists()
+    assert item.output_name == finished_hdr.name
+    assert "could not be created" in item.warning_message
+
