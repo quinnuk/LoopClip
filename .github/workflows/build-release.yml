@@ -1,7 +1,8 @@
-name: Build and Release LoopClip.exe
+name: Build and Release LoopClip
 
-# Runs on every push/PR (so tests catch problems before merge), whenever
-# you publish a GitHub Release, or manually via the Actions tab.
+# Windows and Linux builds run on pull requests and releases. Linux is
+# built on Ubuntu 22.04 so its glibc baseline remains compatible with
+# newer Debian releases, including Debian 13.
 on:
   push:
     branches: [master]
@@ -13,7 +14,7 @@ on:
 
 jobs:
   test:
-    name: Test
+    name: Test (Windows)
     runs-on: windows-latest
 
     steps:
@@ -47,11 +48,8 @@ jobs:
           python -m pytest tests/ -v
 
   build:
-    name: Build
+    name: Build Windows executable
     needs: test
-    # Only proceeds past the test job if it succeeded. workflow_dispatch
-    # and the push/PR triggers above all still run the test job first;
-    # this job then only builds after tests are green.
     runs-on: windows-latest
 
     steps:
@@ -88,28 +86,139 @@ jobs:
           }
           Write-Host "Build OK: $exePath ($size bytes)"
 
-      - name: Upload exe as workflow artifact
+      - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
           name: LoopClip-exe
           path: dist/LoopClip.exe
+          if-no-files-found: error
 
-  release:
-    name: Release
-    needs: build
-    if: github.event_name == 'release'
-    runs-on: windows-latest
+  test-linux:
+    name: Test (Linux)
+    runs-on: ubuntu-22.04
 
     steps:
-      - name: Download built exe
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-tk python3-venv
+
+      - name: Create Python environment and install dependencies
+        run: |
+          python3 --version
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Basic syntax and Linux GUI import check
+        run: |
+          .venv/bin/python -m py_compile main.py cli.py downloader.py processor.py loop_detector.py queue_manager.py settings.py tool_check.py version.py
+          .venv/bin/python -c "import tkinter, customtkinter, cli, downloader, processor, loop_detector, queue_manager, settings, tool_check, version"
+          ffmpeg -version
+          ffprobe -version
+
+      - name: Run test suite
+        run: |
+          .venv/bin/python -m pytest tests/ -v
+
+  build-linux:
+    name: Build Debian-compatible Linux desktop package
+    needs: test-linux
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-tk python3-venv xvfb
+
+      - name: Create Python environment and install dependencies
+        run: |
+          python3 --version
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements.txt
+
+      - name: Prepare Linux application icon
+        run: |
+          .venv/bin/python -c "from PIL import Image; Image.open('icon.ico').convert('RGBA').save('icon.png')"
+          test -s icon.png
+
+      - name: Build LoopClip for Linux
+        run: |
+          .venv/bin/python -m PyInstaller --noconfirm --clean --onefile --windowed --name LoopClip --icon icon.png --hidden-import PIL._tkinter_finder --add-data "icon.png:." main.py
+
+      - name: Verify Linux executable and shared libraries
+        run: |
+          set -euo pipefail
+          test -s dist/LoopClip
+          test -x dist/LoopClip
+          ldd dist/LoopClip | tee dist/linux-dependencies.txt
+          if grep -q "not found" dist/linux-dependencies.txt; then
+            echo "The Linux executable has unresolved shared-library dependencies."
+            exit 1
+          fi
+
+      - name: Smoke-test the packaged desktop application
+        run: |
+          set +e
+          timeout 15s xvfb-run -a ./dist/LoopClip
+          status=$?
+          set -e
+          if [ "$status" -ne 124 ]; then
+            echo "The GUI smoke test did not remain open as expected (exit code: $status)."
+            exit 1
+          fi
+          echo "Linux GUI startup smoke test passed."
+
+      - name: Assemble portable Linux desktop package
+        run: |
+          set -euo pipefail
+          mkdir -p package/LoopClip-Linux
+          install -m 0755 dist/LoopClip package/LoopClip-Linux/LoopClip
+          install -m 0644 icon.png package/LoopClip-Linux/loopclip.png
+          install -m 0644 install-linux.sh package/LoopClip-Linux/install-linux.sh
+          install -m 0644 README-LINUX.md package/LoopClip-Linux/README-LINUX.md
+          tar -czf dist/LoopClip-Linux-x86_64.tar.gz -C package LoopClip-Linux
+          tar -tzf dist/LoopClip-Linux-x86_64.tar.gz
+
+      - name: Upload Linux desktop package
+        uses: actions/upload-artifact@v4
+        with:
+          name: LoopClip-linux-x86_64
+          path: dist/LoopClip-Linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish Windows and Linux packages
+    needs: [build, build-linux]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Download Windows executable
         uses: actions/download-artifact@v4
         with:
           name: LoopClip-exe
-          path: dist
+          path: dist/windows
 
-      - name: Attach exe to GitHub Release
+      - name: Download Linux desktop package
+        uses: actions/download-artifact@v4
+        with:
+          name: LoopClip-linux-x86_64
+          path: dist/linux
+
+      - name: Attach Windows and Linux packages to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/LoopClip.exe
+          files: |
+            dist/windows/LoopClip.exe
+            dist/linux/LoopClip-Linux-x86_64.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
